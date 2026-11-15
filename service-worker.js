@@ -1,4 +1,4 @@
-const CACHE_NAME = 'warmers-app-v1';
+const CACHE_NAME = 'warmers-app-v5';
 const ASSETS = [
   './',
   './index.html',

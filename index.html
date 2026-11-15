@@ -27,11 +27,23 @@
           <p class="app-subtitle">Akıllı Isıtıcılı Tabanlık</p>
         </div>
       </div>
-      <button id="btnConnect" class="btn-connect" title="Bluetooth Cihaza Bağlan">
-        <span class="status-dot"></span>
-        <span id="connectLabel">Bağlan</span>
-      </button>
+      <div class="header-actions">
+        <span id="demoBadge" class="demo-badge hidden">DEMO</span>
+        <button id="btnConnect" class="btn-connect" title="Bluetooth Cihaza Bağlan">
+          <span class="status-dot"></span>
+          <span id="connectLabel">Bağlan</span>
+        </button>
+      </div>
     </header>
+
+    <!-- Bağlantı Kesildi Bildirimi (Sade, gri ton) -->
+    <div id="disconnectAlert" class="disconnect-alert hidden" role="status">
+      <span class="disconnect-alert-icon">ℹ️</span>
+      <span class="disconnect-alert-text">Bağlantı kesildi. Tabanlığı kapatmak için yeniden bağlanın.</span>
+    </div>
+
+    <!-- Toast Bildirimi (Sade, ekranın üstünde beliren) -->
+    <div id="toastNotification" class="toast-notification hidden" role="alert" aria-live="polite"></div>
 
     <!-- Ana Kontrol Paneli -->
     <main class="main-content">
@@ -39,7 +51,7 @@
       <section class="device-badge">
         <div class="device-info">
           <span class="ble-icon">📶</span>
-          <span id="deviceName">Cihaz Aranıyor... (BLEDOM)</span>
+          <span id="deviceName">Tabanlık bağlı değil</span>
         </div>
         <div class="device-actions">
           <label class="switch-toggle" title="Ana Güç Şalteri">
@@ -53,8 +65,8 @@
       <section class="channel-section">
         <div class="channel-toggle-group">
           <button class="channel-btn active" data-channel="both" id="btnChannelBoth">👟 Çift (Senkron)</button>
-          <button class="channel-btn" data-channel="left" id="btnChannelLeft">🦶 Sol Ayak (R)</button>
-          <button class="channel-btn" data-channel="right" id="btnChannelRight">🦶 Sağ Ayak (B)</button>
+          <button class="channel-btn" data-channel="left" id="btnChannelLeft">🦶 Sol Ayak (L)</button>
+          <button class="channel-btn" data-channel="right" id="btnChannelRight">🦶 Sağ Ayak (R)</button>
         </div>
         
         <!-- Canlı Durum Kartları -->
@@ -63,7 +75,7 @@
             <div class="pill-dot"></div>
             <div class="pill-info">
               <span class="pill-title">SOL AYAK</span>
-              <span class="pill-temp" id="pillLeftTemp">%0 • 20°C</span>
+              <span class="pill-temp" id="pillLeftTemp">%0 • ~20°C</span>
             </div>
           </div>
           <div class="insole-link-badge active" id="syncBadge" title="Senkronize Isıtma">🔗</div>
@@ -71,7 +83,7 @@
             <div class="pill-dot"></div>
             <div class="pill-info">
               <span class="pill-title">SAĞ AYAK</span>
-              <span class="pill-temp" id="pillRightTemp">%0 • 20°C</span>
+              <span class="pill-temp" id="pillRightTemp">%0 • ~20°C</span>
             </div>
           </div>
         </div>
@@ -104,7 +116,7 @@
             </div>
             <div class="temp-estimate">
               <span class="temp-icon">🌡️</span>
-              <span id="tempEstimate">20</span>°C
+              ~<span id="tempEstimate">20</span>°C
             </div>
           </div>
         </div>
@@ -130,27 +142,27 @@
           <button class="preset-card active" data-level="0">
             <div class="preset-icon">❄️</div>
             <div class="preset-name">Kapalı</div>
-            <div class="preset-detail">%0 • 20°C</div>
+            <div class="preset-detail">%0 • ~20°C</div>
           </button>
           <button class="preset-card" data-level="30">
             <div class="preset-icon">🌿</div>
             <div class="preset-name">Eco (Ilık)</div>
-            <div class="preset-detail">%30 • 26°C</div>
+            <div class="preset-detail">%30 • ~26°C</div>
           </button>
           <button class="preset-card" data-level="60">
             <div class="preset-icon">♨️</div>
             <div class="preset-name">Konfor</div>
-            <div class="preset-detail">%60 • 32°C</div>
+            <div class="preset-detail">%60 • ~32°C</div>
           </button>
           <button class="preset-card" data-level="85">
             <div class="preset-icon">🔥</div>
             <div class="preset-name">Sıcak</div>
-            <div class="preset-detail">%85 • 37°C</div>
+            <div class="preset-detail">%85 • ~37°C</div>
           </button>
           <button class="preset-card turbo-card" data-level="100">
             <div class="preset-icon">⚡</div>
             <div class="preset-name">Turbo</div>
-            <div class="preset-detail">%100 • 40°C</div>
+            <div class="preset-detail">%100 • ~40°C</div>
           </button>
         </div>
       </section>
@@ -159,8 +171,8 @@
       <section class="timer-section">
         <div class="timer-header">
           <div>
-            <h3 class="section-title">GÜVENLİK ZAMANLAYICISI</h3>
-            <p class="timer-desc">Aşırı ısınma ve pil tasarrufu için otomatik kapanma</p>
+            <h3 class="section-title">OTOMATİK KAPANMA</h3>
+            <p class="timer-desc">Uygulama açık ve bağlıyken çalışır.</p>
           </div>
           <div class="timer-countdown" id="timerCountdown">KAPALI</div>
         </div>
@@ -170,11 +182,20 @@
           <button class="chip" data-minutes="30">30 Dk</button>
           <button class="chip" data-minutes="45">45 Dk</button>
           <button class="chip" data-minutes="60">60 Dk</button>
+          <button class="chip" id="chipCustom" data-minutes="custom">Özel</button>
+        </div>
+        <div class="timer-custom-wrap" id="timerCustomWrap">
+          <div class="timer-input-group">
+            <span class="timer-input-icon">⏱️</span>
+            <input type="number" id="customTimerInput" class="custom-timer-input" min="1" max="720" placeholder="120" inputmode="numeric" aria-label="Özel süre dakika">
+            <span class="timer-input-suffix">dk</span>
+          </div>
+          <button type="button" id="btnStartCustomTimer" class="btn-custom-timer">Başlat</button>
         </div>
       </section>
 
-      <!-- Geliştirici & Bluetooth Konsolu (Açılır/Kapanır) -->
-      <section class="console-section">
+      <!-- Geliştirici & Bluetooth Konsolu (Yalnızca ?debug=1 ile açılır) -->
+      <section class="console-section hidden" id="consoleSection">
         <button id="toggleConsoleBtn" class="btn-toggle-console">
           <span>🛠️ Bluetooth Protokol & Log</span>
           <span id="consoleArrow">▼</span>
@@ -187,7 +208,7 @@
             <button id="clearLogBtn" class="btn-clear-log">Temizle</button>
           </div>
           <div id="logOutput" class="log-output">
-            <div class="log-line info">Sistem hazır. "Bağlan" butonuna dokunarak BLEDOM cihazınızı seçin.</div>
+            <div class="log-line info">Sistem hazır. "Bağlan" butonuna dokunarak cihazınızı seçin.</div>
           </div>
         </div>
       </section>
@@ -195,8 +216,36 @@
 
     <!-- Alt Çubuk Bildirimi -->
     <footer class="app-footer">
-      <span>Warmers App • BLEDOM BLE Controller</span>
+      <span>Warmers App</span>
     </footer>
+
+    <!-- Karşılama Kartı (Bulanık Arka Plan) -->
+    <div id="welcomeModal" class="welcome-overlay">
+      <div class="welcome-card">
+        <div class="welcome-icon">🔥</div>
+        <h2 class="welcome-title">Tabanlığınızı bağlayın</h2>
+        <p class="welcome-text">Tabanlığı açın, telefonunuzun Bluetooth'unun açık olduğundan emin olun ve bağlanın.</p>
+        
+        <div id="welcomeBleSupported" class="welcome-action-group">
+          <button id="btnModalConnect" class="btn-primary-connect" type="button">
+            Tabanlığa Bağlan
+          </button>
+        </div>
+
+        <div id="welcomeBleUnsupported" class="welcome-unsupported-group hidden">
+          <div class="unsupported-note">
+            Bu tarayıcı Bluetooth'u desteklemiyor. Android'de Chrome, iPhone'da Bluefy tarayıcısını kullanın.
+          </div>
+          <a href="https://apps.apple.com/us/app/bluefy-web-ble-browser/id1492822055" target="_blank" rel="noopener noreferrer" class="btn-download-bluefy">
+            Bluefy İndir
+          </a>
+        </div>
+
+        <button id="btnModalDemo" class="btn-modal-demo" type="button">
+          Bağlanmadan arayüzü gör (Demo)
+        </button>
+      </div>
+    </div>
   </div>
 
   <script src="app.js"></script>

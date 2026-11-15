@@ -28,6 +28,7 @@ const state = {
   demoMode: false,
   timerDurationMinutes: 0,
   timerRemainingSeconds: 0,
+  timerEndTime: null,
   timerInterval: null,
   isSending: false,
   pendingCommand: null
@@ -37,6 +38,14 @@ const state = {
 const el = {
   btnConnect: document.getElementById('btnConnect'),
   connectLabel: document.getElementById('connectLabel'),
+  demoBadge: document.getElementById('demoBadge'),
+  welcomeModal: document.getElementById('welcomeModal'),
+  welcomeBleSupported: document.getElementById('welcomeBleSupported'),
+  welcomeBleUnsupported: document.getElementById('welcomeBleUnsupported'),
+  btnModalConnect: document.getElementById('btnModalConnect'),
+  btnModalDemo: document.getElementById('btnModalDemo'),
+  disconnectAlert: document.getElementById('disconnectAlert'),
+  toastNotification: document.getElementById('toastNotification'),
   deviceName: document.getElementById('deviceName'),
   powerSwitch: document.getElementById('powerSwitch'),
   btnChannelBoth: document.getElementById('btnChannelBoth'),
@@ -62,7 +71,11 @@ const el = {
   btnStepUp: document.getElementById('btnStepUp'),
   presetCards: document.querySelectorAll('.preset-card'),
   timerChips: document.querySelectorAll('.timer-chips .chip'),
+  chipCustom: document.getElementById('chipCustom'),
+  customTimerInput: document.getElementById('customTimerInput'),
+  btnStartCustomTimer: document.getElementById('btnStartCustomTimer'),
   timerCountdown: document.getElementById('timerCountdown'),
+  consoleSection: document.getElementById('consoleSection'),
   toggleConsoleBtn: document.getElementById('toggleConsoleBtn'),
   consoleBody: document.getElementById('consoleBody'),
   consoleArrow: document.getElementById('consoleArrow'),
@@ -80,8 +93,24 @@ const START_ANGLE = 150; // Derece (Sol alt = %0)
 const SWEEP_ANGLE = 240; // Derece (Toplam açılım = %100)
 const ARC_LENGTH = 2 * Math.PI * RADIUS * (SWEEP_ANGLE / 360); // 439.823 px
 
+// Toast Bildirim Yardımcısı (Sade, geçici bildirim)
+let toastTimeout = null;
+function showToast(message, durationMs = 3500) {
+  if (!el.toastNotification) return;
+  el.toastNotification.textContent = message;
+  el.toastNotification.classList.remove('hidden');
+
+  if (toastTimeout) clearTimeout(toastTimeout);
+  toastTimeout = setTimeout(() => {
+    if (el.toastNotification) {
+      el.toastNotification.classList.add('hidden');
+    }
+  }, durationMs);
+}
+
 // Log Yardımcısı
 function log(msg, type = 'info') {
+  if (!el.logOutput) return;
   const line = document.createElement('div');
   line.className = `log-line ${type}`;
   const time = new Date().toLocaleTimeString('tr-TR', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -91,24 +120,61 @@ function log(msg, type = 'info') {
 }
 
 // ==========================================
+// KARŞILAMA KARTI & DEMO YÖNETİMİ
+// ==========================================
+
+function showWelcomeModal(show = true) {
+  if (!el.welcomeModal) return;
+  if (show) {
+    if (navigator.bluetooth) {
+      if (el.welcomeBleSupported) el.welcomeBleSupported.classList.remove('hidden');
+      if (el.welcomeBleUnsupported) el.welcomeBleUnsupported.classList.add('hidden');
+    } else {
+      if (el.welcomeBleSupported) el.welcomeBleSupported.classList.add('hidden');
+      if (el.welcomeBleUnsupported) el.welcomeBleUnsupported.classList.remove('hidden');
+    }
+    el.welcomeModal.classList.remove('hidden');
+  } else {
+    el.welcomeModal.classList.add('hidden');
+  }
+}
+
+function startDemoMode() {
+  showWelcomeModal(false);
+  state.demoMode = true;
+  simulateConnect();
+}
+
+function exitDemoMode() {
+  state.demoMode = false;
+  state.isConnected = false;
+  state.isPoweredOn = false;
+  if (el.demoBadge) el.demoBadge.classList.add('hidden');
+  if (el.demoModeCheckbox) el.demoModeCheckbox.checked = false;
+  updateConnectionUI(false);
+  setDisconnectedDialUI();
+}
+
+// ==========================================
 // BLUETOOTH İLETİŞİM FONKSİYONLARI (GATT)
 // ==========================================
 
 async function connectBLE() {
-  if (state.isConnected) {
+  if (state.isConnected && !state.demoMode) {
     disconnectBLE();
     return;
   }
 
+  // Demo modundaysak demodan çıkıp gerçek bağlantı diyaloğuna geç
   if (state.demoMode) {
-    simulateConnect();
-    return;
+    exitDemoMode();
   }
 
   // Web Bluetooth API Desteği Kontrolü
   if (!navigator.bluetooth) {
     log("Web Bluetooth bu tarayıcıda desteklenmiyor!", "error");
-    alert("Web Bluetooth tarayıcınızda aktif değil!\n\n• Android: Google Chrome veya Edge kullanın.\n• iPhone (iOS): App Store'dan ücretsiz 'Bluefy' tarayıcısını indirip bu adresi açın.");
+    showToast("Web Bluetooth desteklenmiyor. Android'de Chrome, iPhone'da Bluefy kullanın.", 5000);
+    showWelcomeModal(true);
     return;
   }
 
@@ -146,9 +212,12 @@ async function connectBLE() {
     log("Yazma karakteristiği (0xFFF3) bulunuyor...", "info");
     state.characteristic = await service.getCharacteristic(BLE_CONFIG.WRITE_CHAR_UUID);
 
-    // Başarılı Bağlantı
+    // Başarılı Bağlantı: Kart kapansın
     state.isConnected = true;
-    updateConnectionUI(true, state.device.name || "BLEDOM (Bağlandı)");
+    state.demoMode = false;
+    if (el.demoBadge) el.demoBadge.classList.add('hidden');
+    showWelcomeModal(false);
+    updateConnectionUI(true, "Warmers Tabanlık");
     log("Bağlantı kuruldu! Başlatma komutları gönderiliyor...", "tx");
 
     // Master parlaklığı %100'e getir (PWM kontrolünü doğrudan RGB kanallarından yapacağız)
@@ -161,6 +230,9 @@ async function connectBLE() {
   } catch (error) {
     log(`Bağlantı hatası: ${error.message}`, "error");
     updateConnectionUI(false);
+    setDisconnectedDialUI();
+    // Bağlantı iptal edildiyse veya hata alındıysa karşılama kartı geri gelsin
+    showWelcomeModal(true);
   }
 }
 
@@ -176,23 +248,42 @@ function onDisconnected() {
   state.isPoweredOn = false;
   state.characteristic = null;
   state.server = null;
+  state.demoMode = false;
+  releaseWakeLock();
+  if (el.demoBadge) el.demoBadge.classList.add('hidden');
   log("Bluetooth bağlantısı kesildi.", "warn");
   updateConnectionUI(false);
-  setHeatLevel(0, false);
+  setDisconnectedDialUI();
+  showWelcomeModal(true);
 }
 
-function updateConnectionUI(connected, name = "Cihaz Aranıyor... (BLEDOM)") {
+// Bağlantı koptuğunda kadranı "BAĞLANTI YOK" durumuna getirir
+function setDisconnectedDialUI() {
+  el.modeBadge.textContent = "BAĞLANTI YOK";
+  document.documentElement.style.setProperty('--current-heat-color', 'var(--heat-off)');
+  el.dialProgress.style.strokeDashoffset = ARC_LENGTH;
+  updateKnobPosition(0);
+  el.presetCards.forEach(card => card.classList.remove('active'));
+}
+
+function updateConnectionUI(connected, name = null) {
   if (connected) {
     el.btnConnect.classList.add('connected');
     el.connectLabel.textContent = "Bağlı";
-    el.deviceName.textContent = `📶 ${name}`;
+    el.deviceName.textContent = `📶 ${name || "Warmers Tabanlık"}`;
     el.powerSwitch.disabled = false;
+    if (el.disconnectAlert) {
+      el.disconnectAlert.classList.add('hidden');
+    }
   } else {
     el.btnConnect.classList.remove('connected');
     el.connectLabel.textContent = "Bağlan";
-    el.deviceName.textContent = name;
+    el.deviceName.textContent = name || "Tabanlık bağlı değil";
     el.powerSwitch.disabled = true;
     el.powerSwitch.checked = false;
+    if (el.disconnectAlert) {
+      el.disconnectAlert.classList.remove('hidden');
+    }
   }
 }
 
@@ -364,8 +455,8 @@ function updatePillDisplays() {
   const leftTemp = Math.round(20 + state.leftHeat * 0.20);
   const rightTemp = Math.round(20 + state.rightHeat * 0.20);
 
-  el.pillLeftTemp.textContent = `%${state.leftHeat} • ${leftTemp}°C`;
-  el.pillRightTemp.textContent = `%${state.rightHeat} • ${rightTemp}°C`;
+  el.pillLeftTemp.textContent = `%${state.leftHeat} • ~${leftTemp}°C`;
+  el.pillRightTemp.textContent = `%${state.rightHeat} • ~${rightTemp}°C`;
 }
 
 // Kanal Değiştirme (Çift / Sol / Sağ)
@@ -395,7 +486,7 @@ function setActiveChannel(channel) {
   // Kadranı seçilen kanalın sıcaklığına getir
   const currentHeat = getActiveHeat();
   updateDialVisuals(currentHeat);
-  log(`Kanal seçildi: ${channel === 'both' ? 'Çift Tabanlık (Senkron)' : channel === 'left' ? 'Sol Ayak (R)' : 'Sağ Ayak (B)'}`, "info");
+  log(`Kanal seçildi: ${channel === 'both' ? 'Çift Tabanlık (Senkron)' : channel === 'left' ? 'Sol Ayak (L)' : 'Sağ Ayak (R)'}`, "info");
 }
 
 function setHeatLevel(percent, sendCommand = true) {
@@ -524,7 +615,7 @@ window.addEventListener('touchend', () => {
 
 el.btnStepDown.addEventListener('click', () => {
   if (!state.isConnected && !state.demoMode) {
-    alert("Önce 'Bağlan' butonuna dokunun veya Demo Modunu açın.");
+    showToast("Önce 'Bağlan' butonuna dokunarak tabanlığı bağlayın.");
     return;
   }
   const current = getActiveHeat();
@@ -533,7 +624,7 @@ el.btnStepDown.addEventListener('click', () => {
 
 el.btnStepUp.addEventListener('click', () => {
   if (!state.isConnected && !state.demoMode) {
-    alert("Önce 'Bağlan' butonuna dokunun veya Demo Modunu açın.");
+    showToast("Önce 'Bağlan' butonuna dokunarak tabanlığı bağlayın.");
     return;
   }
   const current = getActiveHeat();
@@ -563,48 +654,125 @@ if (el.syncBadge) {
 }
 
 // ==========================================
+// EKRAN AÇIK TUTMA (SCREEN WAKE LOCK API)
+// ==========================================
+
+let wakeLock = null;
+
+async function requestWakeLock() {
+  if (!('wakeLock' in navigator)) return;
+  try {
+    if (!wakeLock) {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => {
+        wakeLock = null;
+      });
+      log("Ekran açık tutma (Wake Lock) aktif.", "info");
+    }
+  } catch (_) {
+    // Desteklenmiyorsa veya izin verilmediyse sessizce geç
+    wakeLock = null;
+  }
+}
+
+async function releaseWakeLock() {
+  if (wakeLock) {
+    try {
+      await wakeLock.release();
+    } catch (_) {
+      // sessizce geç
+    }
+    wakeLock = null;
+  }
+}
+
+// Sekme tekrar ön plana geldiğinde Wake Lock'u yenile ve süreyi denetle
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && state.timerEndTime) {
+    if (Date.now() >= state.timerEndTime) {
+      onTimerFinished();
+    } else {
+      requestWakeLock();
+      const remainingSec = Math.max(0, Math.ceil((state.timerEndTime - Date.now()) / 1000));
+      updateTimerDisplayWithSeconds(remainingSec);
+    }
+  }
+});
+
+// ==========================================
 // ZAMANLAYICI (TIMER) MANTIĞI
 // ==========================================
 
+function formatTimeHHMMSS(totalSeconds) {
+  const h = Math.floor(totalSeconds / 3600);
+  const m = Math.floor((totalSeconds % 3600) / 60);
+  const s = totalSeconds % 60;
+  return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+}
+
+function updateTimerDisplayWithSeconds(totalSeconds) {
+  if (!el.timerCountdown) return;
+  el.timerCountdown.textContent = formatTimeHHMMSS(totalSeconds);
+}
+
+function onTimerFinished() {
+  if (state.timerInterval) {
+    clearInterval(state.timerInterval);
+    state.timerInterval = null;
+  }
+  state.timerEndTime = null;
+  state.timerRemainingSeconds = 0;
+  releaseWakeLock();
+
+  log("Zamanlayıcı süresi doldu! Güvenlik için ısıtıcı kapatılıyor.", "warn");
+  setHeatLevel(0);
+  setPowerState(false);
+  if (el.timerCountdown) el.timerCountdown.textContent = "BİTTİ";
+
+  // Titreşimli uyarı
+  if (window.navigator && window.navigator.vibrate) {
+    window.navigator.vibrate([200, 100, 200, 100, 400]);
+  }
+  showToast("Otomatik kapanma süresi bitti, ısıtıcı kapatıldı.");
+}
+
 function startTimer(minutes) {
   state.timerDurationMinutes = minutes;
-  if (state.timerInterval) clearInterval(state.timerInterval);
+  if (state.timerInterval) {
+    clearInterval(state.timerInterval);
+    state.timerInterval = null;
+  }
 
-  if (minutes === 0) {
-    el.timerCountdown.textContent = "KAPALI";
+  if (minutes <= 0) {
+    state.timerEndTime = null;
+    state.timerRemainingSeconds = 0;
+    releaseWakeLock();
+    if (el.timerCountdown) el.timerCountdown.textContent = "KAPALI";
     return;
   }
 
-  state.timerRemainingSeconds = minutes * 60;
-  updateTimerDisplay();
+  // Bitiş zamanını Date.now() ile belirle
+  const durationMs = minutes * 60 * 1000;
+  state.timerEndTime = Date.now() + durationMs;
+  requestWakeLock();
+
+  const initialSec = minutes * 60;
+  state.timerRemainingSeconds = initialSec;
+  updateTimerDisplayWithSeconds(initialSec);
 
   log(`Zamanlayıcı başlatıldı: ${minutes} dakika sonra otomatik kapanacak.`, "info");
 
   state.timerInterval = setInterval(() => {
-    state.timerRemainingSeconds--;
-    updateTimerDisplay();
+    const remainingMs = state.timerEndTime - Date.now();
+    const remainingSec = Math.max(0, Math.ceil(remainingMs / 1000));
+    state.timerRemainingSeconds = remainingSec;
 
-    if (state.timerRemainingSeconds <= 0) {
-      clearInterval(state.timerInterval);
-      state.timerInterval = null;
-      log("Zamanlayıcı süresi doldu! Güvenlik için ısıtıcı kapatılıyor.", "warn");
-      setHeatLevel(0);
-      setPowerState(false);
-      el.timerCountdown.textContent = "BİTTİ";
+    updateTimerDisplayWithSeconds(remainingSec);
 
-      // Titreşimli uyarı
-      if (window.navigator && window.navigator.vibrate) {
-        window.navigator.vibrate([200, 100, 200, 100, 400]);
-      }
-      alert("Warmers App: Zamanlayıcı süresi bitti, ısıtıcı otomatik olarak kapatıldı.");
+    if (remainingSec <= 0) {
+      onTimerFinished();
     }
   }, 1000);
-}
-
-function updateTimerDisplay() {
-  const m = Math.floor(state.timerRemainingSeconds / 60);
-  const s = state.timerRemainingSeconds % 60;
-  el.timerCountdown.textContent = `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
 }
 
 // Timer Butonları
@@ -612,10 +780,47 @@ el.timerChips.forEach(chip => {
   chip.addEventListener('click', () => {
     el.timerChips.forEach(c => c.classList.remove('active'));
     chip.classList.add('active');
+
+    if (chip.dataset.minutes === 'custom') {
+      if (el.customTimerInput) {
+        el.customTimerInput.focus();
+      }
+      return;
+    }
+
     const minutes = parseInt(chip.dataset.minutes, 10);
     startTimer(minutes);
   });
 });
+
+// Özel Dakika Girişi ve Başlat Butonu
+if (el.btnStartCustomTimer) {
+  el.btnStartCustomTimer.addEventListener('click', () => {
+    let rawVal = el.customTimerInput ? el.customTimerInput.value.trim() : '';
+    let minutes = parseInt(rawVal, 10);
+    if (isNaN(minutes)) {
+      minutes = 120; // Min 1, max 720, örnek: 120
+      if (el.customTimerInput) el.customTimerInput.value = '120';
+    }
+    if (minutes < 1) minutes = 1;
+    if (minutes > 720) minutes = 720;
+    if (el.customTimerInput) el.customTimerInput.value = minutes;
+
+    el.timerChips.forEach(c => c.classList.remove('active'));
+    if (el.chipCustom) el.chipCustom.classList.add('active');
+
+    startTimer(minutes);
+    showToast(`Zamanlayıcı ${minutes} dakikaya ayarlandı.`);
+  });
+}
+
+if (el.customTimerInput) {
+  el.customTimerInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      if (el.btnStartCustomTimer) el.btnStartCustomTimer.click();
+    }
+  });
+}
 
 // ==========================================
 // PRESET & GÜÇ BUTONLARI
@@ -624,7 +829,7 @@ el.timerChips.forEach(chip => {
 el.presetCards.forEach(card => {
   card.addEventListener('click', () => {
     if (!state.isConnected && !state.demoMode) {
-      alert("Önce 'Bağlan' butonuna basarak BLEDOM cihazınıza bağlanın veya Demo Modunu açın.");
+      showToast("Önce 'Bağlan' butonuna dokunarak tabanlığı bağlayın.");
       return;
     }
     const level = parseInt(card.dataset.level, 10);
@@ -647,9 +852,19 @@ el.powerSwitch.addEventListener('change', (e) => {
 // ==========================================
 
 function simulateConnect() {
-  log("Demo Modu: Sanal BLEDOM cihazına bağlanılıyor...", "info");
-  updateConnectionUI(true, "BLEDOM (Demo Simülatör)");
+  log("Demo Modu: Sanal cihaza bağlanılıyor...", "info");
   state.isConnected = true;
+  state.demoMode = true;
+  if (el.demoBadge) el.demoBadge.classList.remove('hidden');
+  if (el.demoModeCheckbox) el.demoModeCheckbox.checked = true;
+
+  // Demo sırasında sağ üstteki buton "Bağlan" kalsın
+  el.btnConnect.classList.remove('connected');
+  el.connectLabel.textContent = "Bağlan";
+  el.deviceName.textContent = "Warmers Tabanlık (Demo)";
+  el.powerSwitch.disabled = false;
+  if (el.disconnectAlert) el.disconnectAlert.classList.add('hidden');
+
   setPowerState(true);
   state.leftHeat = 40;
   state.rightHeat = 40;
@@ -659,11 +874,11 @@ function simulateConnect() {
 }
 
 el.demoModeCheckbox.addEventListener('change', (e) => {
-  state.demoMode = e.target.checked;
-  if (state.demoMode) {
-    simulateConnect();
+  if (e.target.checked) {
+    startDemoMode();
   } else {
-    disconnectBLE();
+    exitDemoMode();
+    showWelcomeModal(true);
   }
 });
 
@@ -679,10 +894,18 @@ el.clearLogBtn.addEventListener('click', () => {
 
 // Buton Bağlama
 el.btnConnect.addEventListener('click', connectBLE);
+if (el.btnModalConnect) el.btnModalConnect.addEventListener('click', connectBLE);
+if (el.btnModalDemo) el.btnModalDemo.addEventListener('click', startDemoMode);
 
 // Başlangıç Durumu
+const urlParams = new URLSearchParams(window.location.search);
+if (urlParams.get('debug') === '1' && el.consoleSection) {
+  el.consoleSection.classList.remove('hidden');
+}
+
 setActiveChannel('both');
 setHeatLevel(0, false);
+showWelcomeModal(true);
 log("Warmers App yüklendi. Bluetooth cihazı hazır.", "info");
 
 // PWA Service Worker Kaydı
