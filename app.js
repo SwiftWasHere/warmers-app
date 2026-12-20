@@ -222,10 +222,10 @@ async function connectBLE() {
 
     // Master parlaklığı %100'e getir (PWM kontrolünü doğrudan RGB kanallarından yapacağız)
     await sendRawCommand([0x7e, 0x00, 0x01, 0x64, 0x00, 0x00, 0x00, 0x00, 0xef]);
-    // Cihazı Aç
+    // Bağlantıda iki tabanlığı Turbo (%100) olarak başlat.
+    state.leftHeat = 100;
+    state.rightHeat = 100;
     await setPowerState(true);
-    // Varsayılan %30 Ilık seviyeye getir (Her iki ayak için)
-    setHeatLevel(30);
 
   } catch (error) {
     log(`Bağlantı hatası: ${error.message}`, "error");
