@@ -1,4 +1,4 @@
-const CACHE_NAME = 'warmers-app-v5';
+const CACHE_NAME = 'warmers-app-v6';
 const ASSETS = [
   './',
   './index.html',
@@ -28,7 +28,13 @@ self.addEventListener('activate', (e) => {
 });
 
 self.addEventListener('fetch', (e) => {
-  e.respondWith(
-    caches.match(e.request).then((res) => res || fetch(e.request))
-  );
+  if (e.request.method !== 'GET') return;
+  e.respondWith(fetch(e.request, { cache: 'no-cache' }).then((response) => {
+    if (response.ok && new URL(e.request.url).origin === self.location.origin) {
+      const copy = response.clone();
+      caches.open(CACHE_NAME).then((cache) => cache.put(e.request, copy));
+    }
+    return response;
+  }).catch(() => caches.match(e.request)));
+
 });
