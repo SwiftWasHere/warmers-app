@@ -1,7 +1,7 @@
 :root {
-  --bg-primary: #0a0d14;
-  --bg-card: rgba(19, 25, 38, 0.7);
-  --bg-card-hover: rgba(27, 36, 54, 0.85);
+  --bg-primary: #1b1411;
+  --bg-card: rgba(49, 34, 27, 0.86);
+  --bg-card-hover: rgba(70, 45, 34, 0.95);
   --border-color: rgba(255, 255, 255, 0.08);
   --border-active: rgba(255, 107, 0, 0.4);
   
@@ -11,9 +11,9 @@
   --heat-high: #f97316;
   --heat-turbo: #ef4444;
   
-  --text-main: #f9fafb;
-  --text-muted: #9ca3af;
-  --text-dim: #6b7280;
+  --text-main: #faf5ee;
+  --text-muted: #c4afa1;
+  --text-dim: #9d887d;
   
   --current-heat-color: var(--heat-off);
   --glow-intensity: 0px;
@@ -350,8 +350,8 @@ body {
   stroke-linecap: round;
   stroke-dasharray: 439.82; /* 240 Derece Yay Uzunluğu */
   stroke-dashoffset: 439.82;
-  transition: stroke-dashoffset 0.1s ease-out, stroke 0.3s ease;
-  filter: drop-shadow(0 0 10px var(--current-heat-color));
+  transition: stroke 0.2s ease;
+  filter: none;
 }
 
 /* Sürüklenebilir Top (Knob) */
@@ -1082,3 +1082,10 @@ body {
 .btn-modal-demo:hover {
   color: var(--text-muted);
 }
+
+/* Warmers Design: sıcak, sakin yüzeyler ve okunaklı mobil görünüm. */
+.app-container { max-width: 460px; }
+.app-header { padding: 8px 2px 14px; border-bottom: 1px solid rgba(250,245,238,.1); }
+.preset-card { backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: 0 4px 14px rgba(0,0,0,.12); }
+.dial-glow { opacity: .08; filter: blur(28px); }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
